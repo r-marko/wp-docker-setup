@@ -1,0 +1,74 @@
+services:
+
+  #Traefik reverse proxy - since this doesn't work for me, I have commented it out and I use the ports directly to access the services. You can uncomment it if you want to use traefik.'
+  # traefik:
+  #   image: traefik:v3.0
+  #   command:
+  #     - --api.dashboard=true
+  #     - --providers.docker=true
+  #     - --providers.docker.exposedbydefault=false
+  #     - --entrypoints.web.address=:80
+  #   ports:
+  #     - "80:80"
+  #     - "8080:8080"
+  #   volumes:
+  #     - /var/run/docker.sock:/var/run/docker.sock:ro
+  #   restart: always
+
+  #Database
+  mysql-db:
+    image: mysql:8.0-debian
+    volumes:
+      - project_db_data:/var/lib/mysql
+    restart: on-failure
+    environment:
+      MYSQL_ROOT_PASSWORD: '${MYSQL_ROOT_PASSWORD}'
+      MYSQL_DATABASE: '${MYSQL_DATABASE}'
+      MYSQL_USER: '${MYSQL_USER}'
+      MYSQL_PASSWORD: '${MYSQL_PASSWORD}'
+  
+  # phpmyadmin
+  phpmyadmin:
+    depends_on:
+      - mysql-db
+    image: phpmyadmin
+    restart: always
+    ports:
+      - '8889:80'
+    environment:
+      PMA_HOST: mysql-db
+      PMA_PORT: 3306
+      MYSQL_ROOT_PASSWORD: '${MYSQL_ROOT_PASSWORD}'
+    # labels:
+    #   - traefik.enable=true
+    #   - traefik.http.routers.phpmyadmin.rule=Host(`${PM_HOST}`)
+    #   - traefik.http.services.phpmyadmin.loadbalancer.server.port=80
+
+  # Wordpress    
+  wordpress:
+    depends_on:
+      - mysql-db
+    build:
+      dockerfile: Dockerfile
+      context: .
+    ports:
+      - '8080:80'
+    restart: always
+    volumes:
+      - ../website/:/var/www/html
+      - ./xdebug.ini:/usr/local/etc/php/conf.d/xdebug.ini
+    environment:
+      #VIRTUAL_HOST: mydomain.com, www.mydomain.com
+      WORDPRESS_DB_HOST: mysql-db #'${MYSQL_HOST}'
+      WORDPRESS_DB_NAME: '${MYSQL_DATABASE}'
+      WORDPRESS_DB_USER: '${MYSQL_USER}'
+      WORDPRESS_DB_PASSWORD: '${MYSQL_PASSWORD}'
+      WORDPRESS_DEBUG: 1
+      #XDEBUG_CONFIG: client_host=192.168.1.10  # Instead this IP, use the host.docker.internal inside the xdebug.ini to connect VS code to docker container during container build proccess.
+    # labels:
+    #   - traefik.enable=true
+    #   - traefik.http.routers.wordpress.rule=Host(`${SITE_HOST}`)
+    #   - traefik.http.services.wordpress.loadbalancer.server.port=80
+
+volumes:
+  project_db_data:
